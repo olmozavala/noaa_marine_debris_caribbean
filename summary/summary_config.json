@@ -1,0 +1,7 @@
+{"name": "noaa_marine_debris_caribbean",
+ "title": "Microplastic net samples and particle tracking with OceanParcels",
+ "page_title": "Microplastics Particle Tracking",
+ "subtitle": "Repository noaa_marine_debris_caribbean (olmozavala) · commit 73a53ce (2022-04-21) plus uncommitted working tree · state on 2026-11-24 · no trajectory output on this machine",
+ "description": "Current state of the noaa_marine_debris_caribbean repository: what its scripts compute, the observation file they read, and what could and could not be verified.",
+ "footer": "Maintained by Olmo Zavala-Romero. Built with the pulse-project-summary skill from summary/content.html and summary/export_results.py; rebuild after the code or the data changes.",
+ "theme_key": "noaa-marine-debris-caribbean-summary-theme"}

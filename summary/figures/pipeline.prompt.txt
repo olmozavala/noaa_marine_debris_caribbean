@@ -1,0 +1,10 @@
+Clean scientific explanatory diagram, white background, flat vector style, left-to-right flow in two rows, generous margins, sans-serif labels, no decorative clutter. PULSE palette: navy #1e3a5f for boxes and text, sky blue #38bdf8 and orange #f59e0b as accents.
+Seven stages, each a labelled rounded box with a small simple icon, connected by arrows in this order:
+1. "Microplastic_Data_GoM.csv" with subtitle "neuston net samples" (icon: table)
+2. "pandas read_csv" with subtitle "date, lat, lon, density" (icon: data frame)
+3. "0_Analyze_Data.py" with subtitle "samples per date, scatter maps" (icon: map with dots). This box branches off downward from box 2 as a side branch.
+4. "Keep dates after 1993-01-01" (icon: funnel)
+5. "ParticleSet" with subtitle "one particle per sample" (icon: dots)
+6. "AdvectionRK4" with subtitle "1_Backward_Model.py" (icon: curved arrow). A separate input box above it labelled "AVISO currents ugos, vgos" feeds into it with an arrow.
+7. "current_op_run.nc" with subtitle "daily positions" (icon: file), followed by a final box "VizOutput.ipynb" with subtitle "plot trajectories" (icon: chart).
+Label text exactly as given, spelled exactly. No other text, no invented numbers, no title.

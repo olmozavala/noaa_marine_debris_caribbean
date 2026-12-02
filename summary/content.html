@@ -1,0 +1,156 @@
+<section id="overview" data-toc="Overview">
+<h2>Overview</h2>
+<p class="lead">This repository is an exploratory analysis of a table of microplastic concentrations measured with neuston nets (fine-mesh nets towed at the sea surface). One script summarizes and maps the samples. A second script releases one virtual particle at the position and date of each sample and moves it with surface currents using OceanParcels, a Python library for Lagrangian particle tracking, that is, for following the paths of parcels of water through a velocity field.</p>
+<p>The stated purpose, recorded in the enclosing project's summary and in the script name <code>1_Backward_Model.py</code>, is to follow each observation backward in time and so estimate where the sampled plastic came from. A particle with position \(\mathbf{x}(t)\) obeys</p>
+\[ \frac{d\mathbf{x}}{dt} = \mathbf{u}(\mathbf{x}, t), \qquad \mathbf{x}(t_0) = \mathbf{x}_{\text{sample}}, \]
+<p>where \(\mathbf{u}\) is the surface velocity and \(t_0\) the sampling date. Integrating this equation toward earlier times gives the path the water took to reach the sample; integrating toward later times gives where it went afterward.</p>
+<div class="callout warn">
+<p><b>Status on 2026-11-24.</b> The repository holds two scripts (53 and 74 lines) and two notebooks, none of them committed: the single commit <code>73a53ce</code> contains only <code>.gitignore</code>, <code>LICENSE</code> and a one-line <code>README.md</code>. There are no tests and no stored results. The trajectory file the model writes, <code>current_op_run.nc</code>, the AVISO velocity files it reads, and the <code>eoas_pyutils</code> plotting library are all absent from this machine, so the particle-tracking step could not be run or checked. What can be verified is the observation file: 8,665 samples from 1986-10-15 to 2012-12-20, of which the scripts load 8,664 and release 7,404 as particles.</p>
+</div>
+<div class="callout">
+<p><b>Two findings from reading the code.</b> First, the script advects with a positive time step (<code>dt = 60*60</code>), which in OceanParcels integrates forward in time, so as written it computes where each sample's water goes, not where it came from. Second, the file is named <code>Microplastic_Data_GoM.csv</code>, but only 87 rows carry the region label "Gulf of Mexico"; 6,135 rows are labelled Atlantic Ocean and 2,529 Pacific Ocean. Details are in the <a href="#method">Method</a> and <a href="#inputs">Inputs</a> tabs.</p>
+</div>
+<p>Collaborators, funding and the intended deliverable are unknown. The repository name suggests the NOAA Marine Debris Program and the Caribbean, but no document in the repository or the project folder names a partner or states where the observation table came from.</p>
+</section>
+
+<section id="pipeline" data-toc="Pipeline">
+<h2>Pipeline</h2>
+<figure class="wide" id="fig-pipeline">
+  <img src="figures/pipeline.png" alt="Flow diagram. Microplastic_Data_GoM.csv (neuston net samples) feeds pandas read_csv (date, lat, lon, density). A side branch goes to 0_Analyze_Data.py (samples per date, scatter maps). The main branch continues to a filter that keeps dates after 1993-01-01, then to a ParticleSet with one particle per sample, then to AdvectionRK4 in 1_Backward_Model.py, which also receives AVISO currents ugos and vgos. The result is current_op_run.nc with daily positions, read by VizOutput.ipynb to plot trajectories.">
+  <figcaption>How data moves through the repository. The upper row and the side branch use only the CSV and can be reproduced here; the lower row needs the AVISO velocity files and writes a trajectory file, neither of which is on this machine. Generated schematic (codex-genimage); box sizes carry no meaning.</figcaption>
+</figure>
+<div class="pipeline">
+  <div class="step"><b>Read the samples</b><span>Load the CSV with fixed column names; <code>header=1</code> discards the header line and the first sample.</span><code class="where">0_Analyze_Data.py, 1_Backward_Model.py</code></div>
+  <div class="step"><b>Summarize and map</b><span>Count samples per date and draw three scatter maps: all samples, densities between 0 and 30, and the log of density in the Atlantic.</span><code class="where">0_Analyze_Data.py</code></div>
+  <div class="step"><b>Select release points</b><span>Keep samples dated after 1993-01-01 and convert each date to seconds since that day.</span><code class="where">1_Backward_Model.py</code></div>
+  <div class="step"><b>Build the velocity field</b><span>Create an OceanParcels <code>FieldSet</code> from the variables <code>ugos</code> and <code>vgos</code> in <code>/data/GOFFISH/AVISO/*.nc</code>.</span><code class="where">1_Backward_Model.py</code></div>
+  <div class="step"><b>Advect</b><span>Move one particle per sample with a fourth-order Runge-Kutta kernel, hourly steps, for 7,300 days; delete particles that leave the domain.</span><code class="where">1_Backward_Model.py</code></div>
+  <div class="step"><b>Write and plot</b><span>Save daily positions to <code>current_op_run.nc</code> and plot them with <code>plotTrajectoriesFile</code>.</span><code class="where">1_Backward_Model.py, VizOutput.ipynb</code></div>
+</div>
+<p>The two scripts are written as cell scripts (blocks separated by <code>##</code>) meant to be run interactively from the repository root, not as command-line programs: they take no arguments and every path is written into the code. <code>0_Analyze_Data.py</code> depends only on the CSV and on <code>EOAImageVisualizer</code>, a plotting class from the author's <code>eoas_pyutils</code> library, which the scripts expect in a folder named <code>eoas_pyutils</code> inside the repository. That folder is registered as a Git submodule in <code>.gitmodules</code> but is missing from the working tree. <code>Analyze_Data.ipynb</code> is an earlier interactive draft of the same grouping by date (one of its cells ends in a syntax error), and <code>VizOutput.ipynb</code> redraws the sample map and then calls <code>plotTrajectoriesFile</code> on the trajectory file.</p>
+</section>
+
+<section id="inputs" data-toc="Inputs">
+<h2>Inputs</h2>
+<div class="viz" data-chart="stats" data-source="results" data-key="input_stats"></div>
+<p><b>Observation table.</b> <code>Data/Microplastic_Data_GoM.csv</code> (an <code>.xlsx</code> copy sits beside it; both are untracked) has one row per net sample with eight columns: date, latitude, longitude, ocean, region, microplastic density, unit and sampling method. Every row gives the unit as pieces/m3 and the method as "Neuston net". The file does not state its source, version or licence, and no other document in the project records them, so the provenance is unknown.</p>
+<p>Despite the filename, the table is not restricted to the Gulf of Mexico. The longitude range reaches from the central Pacific to the western Atlantic, and the table below shows how the rows divide by the file's own ocean and region labels. The region column is blank for 6,639 rows.</p>
+<div class="viz" data-chart="table" data-source="results" data-key="regions" data-title="Rows by the file's ocean and region labels" data-caption="Counts over the 8,664 rows the scripts load. The last column counts the rows dated after 1993-01-01, which are the ones released as particles."></div>
+<p><b>Velocity fields.</b> <code>1_Backward_Model.py</code> reads <code>/data/GOFFISH/AVISO/*.nc</code> and uses the variables <code>ugos</code> and <code>vgos</code> on <code>latitude</code>, <code>longitude</code> and <code>time</code> coordinates. These names match the absolute geostrophic velocity variables of the AVISO/CMEMS gridded altimetry product, meaning surface currents inferred from satellite sea-surface height. The folder <code>/data/GOFFISH</code> exists on this workstation but is empty, so the product version, grid spacing, spatial extent and period of the files the author used are unknown. The enclosing project's summary describes the forcing as "HYCOM-type velocity files"; the code as it stands reads AVISO variables.</p>
+<p><b>Trajectory file.</b> The project's data README records a 1.5 GB <code>current_op_run.nc</code> at <code>/data/Data_GoM_Microplastics_Backtracking/</code>, moved there on 2026-11-11. That folder does not exist on this machine today, and the repository's own <code>output/</code> folder is empty.</p>
+</section>
+
+<section id="method" data-toc="Method">
+<h2>Method</h2>
+<figure class="wide" id="fig-method">
+  <img src="figures/method.png" alt="Two panels. Left: a gridded patch of ocean with faint current arrows labelled ugos, vgos; an orange dot labelled release at sample position and date; a curve through four intermediate points labelled k1 to k4 ending at a blue dot labelled position after one step. Right: a time axis with a tick at the sample date, an orange arrow pointing to later times labelled dt = +1 hour (code as written), a dashed grey arrow pointing to earlier times labelled dt = -1 hour (backward tracking), and a row of ticks labelled output every 24 hours.">
+  <figcaption>One advection step and the direction of time. The code releases each particle at its sample position and date and steps with a positive hourly time step, the orange arrow; backward tracking would use the dashed one. Generated schematic (codex-genimage): k1 to k4 stand for the four velocity evaluations of a Runge-Kutta step and are not literal waypoints.</figcaption>
+</figure>
+<p><b>Release.</b> Every sample dated after 1993-01-01 becomes one particle at the sample's latitude and longitude. Its release time is the sample date expressed in seconds since 1993-01-01, which presumes that the first AVISO file starts on that day, because OceanParcels measures particle times from the start of the velocity record. The density value is not attached to the particle, so samples with zero density are released alongside the rest.</p>
+<p><b>Advection.</b> The particles are of type <code>JITParticle</code> (compiled kernels) and move under <code>AdvectionRK4</code>, the library's fourth-order Runge-Kutta scheme, which evaluates the velocity four times per step:</p>
+\[ \mathbf{x}_{n+1} = \mathbf{x}_n + \frac{\Delta t}{6}\left(\mathbf{k}_1 + 2\mathbf{k}_2 + 2\mathbf{k}_3 + \mathbf{k}_4\right). \]
+<p>The only velocity is the geostrophic current. The script adds no wind drift, no Stokes drift from waves, no diffusion to represent unresolved eddies and no rule for particles reaching the coast; a particle that leaves the velocity grid is deleted.</p>
+<p><b>Direction of time.</b> OceanParcels integrates backward only when the time step is negative. The script sets <code>dt = 60*60</code>, a positive hour, with a run time of 20 × 365 days. As written the run therefore moves each particle forward from its sampling date, and the output describes where the sampled water goes afterward. Estimating source regions, as the project describes, would require <code>dt = -60*60</code>. Whether the 1.5 GB file recorded in the project notes came from this version of the script is unknown.</p>
+<table>
+<thead><tr><th>Setting</th><th>Value</th><th>Where in <code>1_Backward_Model.py</code></th></tr></thead>
+<tbody>
+<tr><td>Release filter</td><td>date &gt; 1993-01-01</td><td><code>df = df[df.date &gt; start_date]</code></td></tr>
+<tr><td>Velocity variables</td><td><code>ugos</code>, <code>vgos</code></td><td><code>variables</code></td></tr>
+<tr><td>Velocity files</td><td><code>/data/GOFFISH/AVISO/*.nc</code></td><td><code>FieldSet.from_netcdf</code></td></tr>
+<tr><td>Time extrapolation</td><td>allowed</td><td><code>allow_time_extrapolation=True</code></td></tr>
+<tr><td>Particle class</td><td><code>JITParticle</code></td><td><code>ParticleSet</code></td></tr>
+<tr><td>Kernel</td><td><code>AdvectionRK4</code></td><td><code>pset.execute</code></td></tr>
+<tr><td>Time step</td><td>+3,600 s</td><td><code>dt = 60*60</code></td></tr>
+<tr><td>Run time</td><td>7,300 days</td><td><code>timedelta(days=365*20)</code></td></tr>
+<tr><td>Output interval</td><td>86,400 s</td><td><code>out_dt = 60*60*24</code></td></tr>
+<tr><td>Out-of-bounds particles</td><td>deleted</td><td><code>recovery={ErrorCode.ErrorOutOfBounds: DeleteParticle}</code></td></tr>
+<tr><td>Output file</td><td><code>/data/Data_GoM_Microplastics_Backtracking/current_op_run.nc</code></td><td><code>output_file</code></td></tr>
+</tbody></table>
+<p>The settings are constants in the script; there is no configuration file. Because time extrapolation is allowed, a particle whose time falls outside the velocity record keeps moving with the first or last available field instead of stopping, which matters here only if the files do not cover 1993 to 2012; that could not be checked.</p>
+</section>
+
+<section id="tests" data-toc="Tests and validation">
+<h2>Tests and validation</h2>
+<div class="viz" data-chart="stats" data-source="results" data-key="test_stats"></div>
+<p>The repository has no test suite: no <code>tests/</code> folder, no <code>test_*.py</code> file and no test configuration, so no test command was run and nothing is reported as passing. Neither script was executed for this page either, because both import <code>eoas_pyutils</code>, which is absent, and the model also needs OceanParcels and the AVISO files.</p>
+<p>No part of the particle tracking is therefore verified: not the release times, not the integration, and not the contents of any trajectory file. The checks that were possible are limited to the observation table, where the row counts each script would obtain were recomputed with pandas from the same <code>read_csv</code> call and compared with the raw file (see the <a href="#results">Results</a> tab). Reading the code also turned up the following points, of which only the row counts and the date conversion were checked by running code.</p>
+<table>
+<thead><tr><th>Observation</th><th>Where</th><th>Consequence</th></tr></thead>
+<tbody>
+<tr><td>Positive time step</td><td><code>1_Backward_Model.py</code>, <code>dt = 60*60</code></td><td>Integration runs forward in time, contrary to the script's name.</td></tr>
+<tr><td><code>header=1</code> together with <code>names=</code></td><td>both scripts, both notebooks</td><td>The header line and the first sample (1989-07-13, 45.28° N, 60.29° W) are discarded: 8,664 of 8,665 rows are read.</td></tr>
+<tr><td>Seconds computed as a time difference divided by 10<sup>9</sup></td><td><code>1_Backward_Model.py</code>, release-time loop</td><td>The line assumes that <code>df.date.unique()</code> yields NumPy dates in nanoseconds, as older pandas versions did. Checked in isolation with pandas 3.0.3 (the <code>aieoas</code> environment on this machine), the same expression raises a <code>TypeError</code>, so the script depends on an older pandas.</td></tr>
+<tr><td><code>df.sort_values(by='date')</code> without assignment</td><td>both scripts</td><td>The sorted table is discarded; later steps do not depend on the order.</td></tr>
+<tr><td>Printed label "Max number of points per day"</td><td><code>0_Analyze_Data.py</code></td><td>The value printed is a mean over rows of the per-date count (3.327), not a maximum (12).</td></tr>
+<tr><td><code>viz_utils</code> imported before <code>sys.path.append("eoas_pyutils/")</code></td><td><code>1_Backward_Model.py</code>, import block</td><td>The first import fails unless <code>eoas_pyutils</code> is already on the Python path.</td></tr>
+<tr><td><code>ErrorCode</code>, <code>recovery=</code>, <code>ParticleFile.export()</code>, <code>plotTrajectoriesFile</code></td><td><code>1_Backward_Model.py</code></td><td>These belong to the OceanParcels 2 interface and were removed in later releases, so an older Parcels version is needed. The version the author used is not recorded.</td></tr>
+</tbody></table>
+</section>
+
+<section id="results" data-toc="Results">
+<h2>Results</h2>
+<div class="callout warn"><p>No particle-tracking result is shown on this page. The trajectory file is not on this machine and the model could not be rerun, so there are no trajectories, no source-region estimates and no comparison of modelled paths with any reference. Everything in this tab is computed by <code>summary/export_results.py</code> from <code>Data/Microplastic_Data_GoM.csv</code>, apart from one figure recovered from a notebook.</p></div>
+<h3>What the scripts read, against the raw file</h3>
+<p>The reference here is the file read with its own header row. Each later line applies a selection exactly as the scripts write it.</p>
+<div class="viz" data-chart="table" data-source="results" data-key="accounting" data-caption="Rows remaining under each selection. Just over half of the samples (4,788) have a density above zero; the upper bound of 30 in the second map removes a single row; 7,404 rows fall after 1993-01-01 and become particles."></div>
+<div class="viz" data-chart="series" data-source="results" data-key="per_year" data-title="Samples per year" data-caption="All loaded rows (solid) and the rows released as particles (dotted). The two curves coincide from 1993 onward; the 1,258 samples from 1986 to 1992 and the 2 dated exactly 1993-01-01 are left out of the model. No rows are dated 1988." data-options='{"height": "short"}'></div>
+<div class="viz" data-chart="table" data-source="results" data-key="per_date" data-title="Samples per date"></div>
+<h3>Where the samples are</h3>
+<div class="viz" data-chart="map" data-source="results" data-key="map_counts" data-caption="All 8,664 loaded samples, coloured by how many samples share the same date. This redraws the first map of 0_Analyze_Data.py from the same columns. Samples cluster in the western North Atlantic and Caribbean, with ship tracks across the eastern and central Pacific; few fall inside the Gulf of Mexico."></div>
+<figure id="fig-notebook">
+  <img src="figures/vizoutput_sample_locations.png" alt="Map from the notebook showing blue sample points concentrated in the western North Atlantic and Caribbean and along tracks across the Pacific, with a colour bar from 0 to 1 that the points do not use.">
+  <figcaption>The only figure saved anywhere in the repository, extracted unchanged from the stored output of cell 3 of <code>VizOutput.ipynb</code> and drawn by the author's <code>EOAImageVisualizer</code>. Its title reads "Number of data points by date", but that cell passes no colour values, so every point is the same blue and the colour bar is unused. The date it was produced is not recorded.</figcaption>
+</figure>
+<h3>Measured densities</h3>
+<div class="viz" data-chart="map" data-source="results" data-key="map_density" data-caption="Natural logarithm of density for the 3,812 Atlantic Ocean rows with density above zero, the quantity plotted by the third map of 0_Analyze_Data.py (titled there 'Caribbean Marine Litter Density'). The selection is the whole Atlantic label, not the Caribbean alone."></div>
+<div class="viz" data-chart="histogram" data-source="results" data-key="density_hist" data-title="Distribution of positive densities" data-caption="Base-10 logarithm of density for all positive samples and for the Atlantic subset. The 3,876 samples with zero density cannot be shown on a logarithmic axis." data-options='{"height": "short"}'></div>
+<div class="viz" data-chart="table" data-source="results" data-key="density_stats" data-title="Density summary"></div>
+</section>
+
+<section id="limitations" data-toc="Limitations and next steps">
+<h2>Limitations and next steps</h2>
+<p>This page documents a repository that does not run as it stands and whose outputs are not available locally. It supports statements about what the code is written to do and about the contents of the observation table. It supports no statement about where microplastics in any region originate.</p>
+<p>The main gaps are the following. The plotting library <code>eoas_pyutils</code>, the AVISO velocity files and the trajectory output are all missing from this machine, and no environment file records the Python or OceanParcels version. The code as written integrates forward in time, so even with the data restored it would not yield source regions without changing the sign of the time step. The transport model uses geostrophic currents only, which omits wind and wave effects that matter for floating material, and it has no treatment of coastlines. The observation table has no recorded provenance, covers much more than the Gulf of Mexico, and contains only 87 rows labelled as such, so the project title, the filename and the data do not describe the same region. The enclosing project's summary describes HYCOM forcing where the code reads AVISO variables, and the project data README points to a trajectory folder that does not exist here.</p>
+<p>The repository has not been part of the November 2026 global-model update; its two scripts were last edited on 2022-06-02 and 2026-11-11, the latter to change the output path.</p>
+<p>Reasonable next steps, in order of effort: commit or discard the working tree so the analysis code is under version control; record where the observation table came from; restore or re-clone <code>eoas_pyutils</code> and write an environment file; locate the AVISO files and the 1.5 GB trajectory file and note their hosts in the project data README; and decide whether the run should be repeated with a negative time step, restricted to the region of interest, before any source attribution is attempted.</p>
+</section>
+
+<section id="reproduce" data-toc="Reproduce">
+<h2>Reproduce</h2>
+<p>The repository has no environment file, no run instructions and no command-line entry point. The commands below are what the code implies; only the last block was run for this page.</p>
+<pre><code># 1. Dependencies implied by the imports (versions not recorded):
+#    pandas, numpy, matplotlib, cartopy, xarray, shapely, pillow, and an
+#    OceanParcels 2 release that still provides ErrorCode and plotTrajectoriesFile
+git submodule update --init eoas_pyutils     # git@github.com:olmozavala/eoas-pyutils.git
+
+# 2. Sample summary and maps (needs eoas_pyutils; not run here)
+python 0_Analyze_Data.py
+
+# 3. Particle run (needs /data/GOFFISH/AVISO/*.nc and Parcels; not run here)
+python 1_Backward_Model.py                   # writes /data/Data_GoM_Microplastics_Backtracking/current_op_run.nc
+
+# 4. This page (run on 2026-11-24 from the repository root)
+source /home/olmozavala/uv/envs/aieoas/bin/activate
+python summary/export_results.py
+python ~/.claude/skills/pulse-project-summary/scripts/build_summary.py summary</code></pre>
+<p>Provenance of the numbers on this page: <code>Data/Microplastic_Data_GoM.csv</code> (file dated 2022-04-21, untracked), read with pandas 3.0.3, with the working tree at commit <code>73a53ce</code> plus 14 staged and 3 untracked paths. The data needed to reproduce the particle run is not on this machine.</p>
+</section>
+
+<section id="codemap" data-toc="Code map">
+<h2>Code map</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Path</th><th>Role</th><th>Git state</th></tr></thead>
+<tbody>
+<tr><td><code>0_Analyze_Data.py</code></td><td>Loads the CSV, counts samples per date, draws three scatter maps.</td><td>staged as empty file, content uncommitted</td></tr>
+<tr><td><code>1_Backward_Model.py</code></td><td>Releases one particle per sample after 1993-01-01 and advects it with OceanParcels; writes and plots the trajectory file.</td><td>staged as empty file, content uncommitted</td></tr>
+<tr><td><code>Analyze_Data.ipynb</code></td><td>Earlier interactive draft of the grouping by date; stored outputs are tables only.</td><td>staged, modified</td></tr>
+<tr><td><code>VizOutput.ipynb</code></td><td>Redraws the sample map and animates the trajectory file; holds the one stored figure.</td><td>staged, modified</td></tr>
+<tr><td><code>Data/Microplastic_Data_GoM.csv</code>, <code>.xlsx</code></td><td>Observation table, 8,665 samples.</td><td>untracked</td></tr>
+<tr><td><code>eoas_pyutils</code></td><td>Submodule with the plotting class <code>EOAImageVisualizer</code>.</td><td>staged, missing from the working tree</td></tr>
+<tr><td><code>output/</code></td><td>Former location of the trajectory file; empty.</td><td>empty folder</td></tr>
+<tr><td><code>.idea/</code></td><td>PyCharm project settings.</td><td>staged; <code>workspace.xml</code> untracked</td></tr>
+<tr><td><code>README.md</code>, <code>LICENSE</code>, <code>.gitignore</code></td><td>One-line title, licence text, Python ignore rules.</td><td>committed in <code>73a53ce</code></td></tr>
+<tr><td><code>AGENTS.md</code></td><td>Repository guidance for coding agents.</td><td>untracked</td></tr>
+<tr><td><code>summary/</code></td><td>This page: <code>content.html</code>, <code>export_results.py</code>, <code>data/</code>, <code>figures/</code>, <code>assets/</code>.</td><td>untracked, added 2026-11-24</td></tr>
+</tbody></table></div>
+</section>
